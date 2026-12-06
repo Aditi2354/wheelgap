@@ -879,7 +879,9 @@ Following the usual output, say how to fix each gap cell (a package on a target,
    the hold stays). The check that the gap package
    reached VERSION is still what proves it, since wheelgap doesn't resolve), the new pins for a requirements file, in the file whose line pins the package (a `-r` include's own file;
    for one that pins hashes, `pip-compile --upgrade-package NAME==VERSION` or `uv pip compile --upgrade-package
-   NAME==VERSION` to regenerate it), `poetry update NAME` or
+   NAME==VERSION` to regenerate it; a package two requirements files pin at the same version is listed and counted
+   once, with one line naming both files when they need the same change, unless each file's own `-c` constraint or
+   range gives it a note naming that file), `poetry update NAME` or
    `pdm update NAME` for those locks (they stay within `pyproject.toml`'s constraints, so check the release they pick),
    and "upgrade NAME to VERSION" for the other lockfiles. Where wheelgap reads your own requirement for the package (a
    uv.lock project's dependencies, dependency groups and `[manifest]` constraints whose markers hold on the target,
