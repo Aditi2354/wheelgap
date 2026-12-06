@@ -4593,6 +4593,8 @@ _UV_INDEX_FLAGS = (*_PIP_INDEX_FLAGS, "--index", "--default-index", "--index-str
 PYTORCH_INDEX = "download.pytorch.org"
 _PYTORCH_URL = re.compile(rf"https://{re.escape(PYTORCH_INDEX)}(?:/[A-Za-z0-9_./-]*)?", re.IGNORECASE | re.ASCII)
 _LITERAL_REQUIREMENT = re.compile(r"[A-Za-z0-9][A-Za-z0-9._+!=~,-]*", re.ASCII)
+# A -r FILE on the PyTorch line: a plain path, not quoted, a variable or a glob (those take the line's usual refusal).
+_LITERAL_FILE = re.compile(r"[A-Za-z0-9_./][A-Za-z0-9_./-]*", re.ASCII)
 
 
 def _install_index_option(words: list[str], uv: bool) -> str | None:
@@ -4661,16 +4663,17 @@ def _pytorch_requirements(
     while j < len(other):
         word = other[j]
         j += 1
-        if not is_uv and word in ("-r", "--requirement"):
-            if j >= len(other) or other[j].startswith("-"):
-                return None
-            files.append(other[j])
-            j += 1
-        elif not is_uv and (word.startswith("-r") and len(word) > 2):
-            files.append(word[2:])
-        elif not is_uv and word.startswith("--requirement="):
-            req_file = word.removeprefix("--requirement=")
-            if not req_file or req_file.startswith("-"):
+        if not is_uv and word.startswith(("-r", "--requirement")):
+            if word in ("-r", "--requirement"):
+                req_file = other[j] if j < len(other) else ""
+                j += 1
+            elif word.startswith("--requirement="):
+                req_file = word.removeprefix("--requirement=")
+            elif word.startswith("--"):
+                return None  # --requirements, say: not one of pip's spellings read here
+            else:
+                req_file = word.removeprefix("-r")
+            if not _LITERAL_FILE.fullmatch(req_file):
                 return None
             files.append(req_file)
         elif (
@@ -5600,6 +5603,12 @@ def _dockerfile_requirements(
         for glob in install.globs:
             check_glob(glob, install)
         if install.pytorch:
+            if lock := next((host for host in hosts if _PIP_PYLOCK_NAME_RE.fullmatch(host.name)), None):
+                # pip installs a lock as a lock, not as requirements, and the PyTorch reading is for requirements.
+                raise DockerfileError(
+                    f"line {number}: pip install -r {lock.name} with a PyTorch index option isn't read by "
+                    "--dockerfile-inputs: only a requirements file is"
+                )
             report.pytorch_lines.append(number)
             current = pytorch_installs.setdefault(install.env, {})
             for name in install.names:
